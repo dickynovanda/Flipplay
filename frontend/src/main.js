@@ -1,0 +1,21 @@
+const API = import.meta.env.VITE_API_BASE_URL || 'http://127.0.0.1:8000/api';
+const app = document.querySelector('#app');
+const token = () => localStorage.getItem('token');
+async function apiFetch(path, options = {}) {
+  const headers = { Accept: 'application/json', ...(token() ? { Authorization: `Bearer ${token()}` } : {}), ...options.headers };
+  if (!(options.body instanceof FormData)) headers['Content-Type'] = 'application/json';
+  const response = await fetch(`${API}${path}`, { ...options, headers });
+  const data = await response.json().catch(() => ({}));
+  if (response.status === 401) { localStorage.clear(); location.hash = '#login'; throw new Error('Sesi berakhir, silakan login kembali.'); }
+  if (!response.ok) throw { status: response.status, data };
+  return data;
+}
+const role = () => localStorage.getItem('userRole');
+const logged = () => Boolean(token());
+function nav() { return `<nav><strong>FlipPlay</strong><span><a href="#">Beranda</a>${role()==='creator'?'<a href="#studio">Creator Studio</a>':''}${logged()?'<a href="#logout">Logout</a>':'<a href="#login">Login</a><a href="#register">Register</a>'}</span></nav>`; }
+function errors(e) { return e?.data?.errors ? Object.values(e.data.errors).flat().join('<br>') : (e?.data?.message || e.message || 'Terjadi kesalahan'); }
+async function home() { app.innerHTML = nav() + '<section class="wrap"><h1>Konten FlipPlay</h1><p id="status">Memuat...</p><div id="items" class="grid"></div></section>'; try { const result=await apiFetch('/media'); const items=result.data||[]; document.querySelector('#status').textContent=items.length?'':'Belum ada konten.'; document.querySelector('#items').innerHTML=items.map(m=>`<article class="card">${m.poster_url?`<img class="poster" src="${m.poster_url}" alt="${m.title}">`:''}<h2>${m.title}</h2><p>${m.type} · ${m.genre}</p></article>`).join(''); } catch(e) { document.querySelector('#status').innerHTML=`<span class="error">${errors(e)}</span>`; } }
+function auth(kind) { const register=kind==='register'; app.innerHTML=nav()+`<form class="form" id="auth"><h1>${register?'Register':'Login'}</h1>${register?'<label>Nama<input name="name" required></label>':''}<label>Email<input name="email" type="email" required></label><label>Password<input name="password" type="password" required></label>${register?'<label>Role<select name="role"><option value="user">User</option><option value="creator">Creator</option></select></label>':''}<button>${register?'Daftar':'Masuk'}</button><p id="msg"></p></form>`; document.querySelector('#auth').onsubmit=async e=>{e.preventDefault();const body=Object.fromEntries(new FormData(e.target));try{const r=await apiFetch(`/auth/${kind}`,{method:'POST',body:JSON.stringify(body)});if(register){document.querySelector('#msg').textContent='Berhasil mendaftar, silakan login.';return}localStorage.setItem('token',r.token);localStorage.setItem('userRole',r.user.role);location.hash='#';}catch(err){document.querySelector('#msg').innerHTML=`<span class="error">${errors(err)}</span>`}}; }
+function studio(){if(!logged()||role()!=='creator'){location.hash='#login';return}app.innerHTML=nav()+`<section class="wrap"><form class="form" id="media"><h1>Tambah Konten</h1><label>Judul<input name="title" required></label><label>Tipe<select name="type"><option>anime</option><option>manga</option></select></label><label>Genre<input name="genre" required></label><label>Episodes<input name="episodes" type="number"></label><label>Chapters<input name="chapters" type="number"></label><label>Poster<input name="poster" type="file" accept="image/*"></label><button>Simpan</button><p id="msg"></p></form></section>`;document.querySelector('#media').onsubmit=async e=>{e.preventDefault();const f=new FormData(e.target);try{await apiFetch('/media',{method:'POST',body:f});location.hash='#';}catch(err){document.querySelector('#msg').innerHTML=`<span class="error">${errors(err)}</span>`}}}
+async function logout(){try{if(token())await apiFetch('/auth/logout',{method:'POST'})}finally{localStorage.clear();location.hash='#login'}}
+function render(){const h=location.hash||'#';if(h==='#login')auth('login');else if(h==='#register')auth('register');else if(h==='#studio')studio();else if(h==='#logout')logout();else home()}window.addEventListener('hashchange',render);render();
