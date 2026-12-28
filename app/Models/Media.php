@@ -15,4 +15,9 @@ class Media extends Model
     {
         return $this->belongsToMany(User::class)->withTimestamps();
     }
+
+    public function ratings()
+    {
+        return $this->hasMany(Rating::class);
+    }
 }

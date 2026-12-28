@@ -23,6 +23,9 @@ FlipPlay adalah aplikasi katalog anime dan manga dengan backend Laravel REST API
 - Mengubah media dan poster
 - Menghapus media dengan konfirmasi
 - Melihat data terbaru tanpa reload manual
+- Melihat halaman detail media
+- Memilih rating pribadi melalui combo box
+- Mengubah dan menghapus rating pribadi
 
 ## Teknologi
 
@@ -197,6 +200,28 @@ php artisan db:seed
 4. Creator dapat mengedit media.
 5. Creator dapat menghapus media setelah konfirmasi.
 
+### Rating Personal
+
+User dapat memberikan rating pribadi pada media melalui halaman detail media. Rating menggunakan pilihan nilai, bukan input teks.
+
+Aturan rating:
+
+- Nilai harus berupa bilangan bulat 1–5: sangat buruk, buruk, cukup, baik, atau sangat baik.
+- Satu user hanya boleh memiliki satu rating untuk satu media.
+- Rating duplikat ditolak dengan status `409 Conflict`.
+- User hanya dapat melihat, mengubah, dan menghapus rating miliknya sendiri.
+- `user_id` diambil dari token JWT, bukan dari input frontend.
+- Tidak ada perhitungan rata-rata, statistik, atau ranking media.
+
+Alur penggunaan:
+
+1. Login sebagai user.
+2. Klik kartu media pada katalog untuk membuka halaman detail.
+3. Pilih rating dari combo box 1–5.
+4. Klik **Beri rating**.
+5. Gunakan **Update rating** untuk mengubah nilai.
+6. Gunakan **Hapus rating** untuk menghapus rating pribadi.
+
 ## Daftar Endpoint API
 
 ### Authentication
@@ -218,6 +243,30 @@ php artisan db:seed
 | PATCH | `/api/media/{id}` | Bearer | Creator | Mengubah media |
 | DELETE | `/api/media/{id}` | Bearer | Creator | Menghapus media |
 
+### Rating
+
+| Method | Endpoint | Auth | Role | Deskripsi |
+|---|---|---|---|---|
+| GET | `/api/my-ratings` | Bearer | User | Menampilkan semua rating milik user aktif |
+| POST | `/api/media/{media}/ratings` | Bearer | User | Memberikan rating baru pada media |
+| PATCH | `/api/ratings/{rating}` | Bearer | User | Mengubah rating milik sendiri |
+| DELETE | `/api/ratings/{rating}` | Bearer | User | Menghapus rating milik sendiri |
+
+Request membuat atau mengubah rating:
+
+```json
+{
+  "rating": 5
+}
+```
+
+Status penting:
+
+- `201 Created`: rating berhasil dibuat.
+- `403 Forbidden`: rating bukan milik user yang login.
+- `409 Conflict`: user sudah memberi rating pada media tersebut.
+- `422 Unprocessable Entity`: nilai bukan bilangan bulat 1–5.
+
 ### Collection
 
 | Method | Endpoint | Auth | Role | Deskripsi |
@@ -225,6 +274,17 @@ php artisan db:seed
 | GET | `/api/users/{user}` | Bearer | Login | Menampilkan profil dan koleksi user |
 | POST | `/api/users/{user}/collection/{media}` | Bearer | User | Menambahkan media ke koleksi |
 | DELETE | `/api/users/{user}/collection/{media}` | Bearer | User | Menghapus media dari koleksi |
+
+## Database Rating
+
+Fitur rating menggunakan tabel baru `ratings` dengan relasi:
+
+```text
+ratings.user_id  → users.id
+ratings.media_id → media.id
+```
+
+Tabel memiliki unique constraint pada kombinasi `user_id` dan `media_id`, sehingga satu user tidak dapat memiliki rating duplikat untuk media yang sama. Operasi rating mengambil identitas user dari JWT yang sedang terautentikasi.
 
 ## Upload Poster
 
